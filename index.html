@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔐 BlockVerify: Blockchain Authenticator</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+
+    <style>
+        :root {
+            --primary-green: #22c55e;
+            --bg-dark: #0f172a;
+            --glass: rgba(255, 255, 255, 0.05);
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, var(--bg-dark), #1e293b);
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .card {
+            background: var(--glass);
+            backdrop-filter: blur(12px);
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            width: 360px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        h1 { font-size: 24px; margin-bottom: 5px; }
+        .subtitle { font-size: 13px; color: #94a3b8; margin-bottom: 25px; }
+
+        /* The MetaMask Connect Button */
+        .btn-connect {
+            background: #f58220; /* MetaMask Orange */
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 10px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            margin-bottom: 20px;
+            transition: 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        .btn-connect:hover { background: #e2761b; transform: scale(1.02); }
+
+        .input-group { display: flex; gap: 10px; margin-bottom: 15px; }
+        input {
+            flex: 1;
+            padding: 12px;
+            border-radius: 8px;
+            border: none;
+            background: #1e293b;
+            color: white;
+            outline: none;
+        }
+
+        .btn-verify { background: var(--primary-green); padding: 12px 20px; border: none; border-radius: 8px; color: white; cursor: pointer; font-weight: bold; }
+        .btn-verify:hover { background: #16a34a; }
+
+        .result-box {
+            margin-top: 15px;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: bold;
+            min-height: 20px;
+            transition: 0.3s;
+        }
+
+        #reader { margin-top: 15px; border-radius: 10px; overflow: hidden; border: 2px solid var(--primary-green); display: none; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h1>🔐 Product Verify</h1>
+        <p class="subtitle">Decentralized Authenticity Check</p>
+
+        <button id="connectBtn" class="btn-connect" onclick="connectMetaMask()">
+            <img src="https://upload.wikimedia.org/wikipedia/commons/3/36/MetaMask_Fox.svg" width="20" alt="">
+            Connect MetaMask
+        </button>
+
+        <div class="input-group">
+            <input type="text" id="productId" placeholder="Enter Product ID">
+            <button class="btn-verify" onclick="verifyProduct()">Verify</button>
+        </div>
+
+        <div id="result" class="result-box">Please connect wallet to start.</div>
+
+        <button onclick="toggleScanner()" id="scanBtn" style="background: #64748b; color: white; border: none; padding: 10px; width: 100%; border-radius: 8px; margin-top: 10px; cursor: pointer;">
+            📷 Start QR Scan
+        </button>
+        <div id="reader"></div>
+    </div>
+
+<script>
+/* ==============================
+   BLOCKCHAIN CONFIGURATION
+   ============================== */
+const contractAddress = "0x6Ff08b772A597b75d456d4304c55446661c27F22";
+const contractABI = [
+    { "inputs": [ { "internalType": "string", "name": "_id", "type": "string" }, { "internalType": "string", "name": "_name", "type": "string" }, { "internalType": "string", "name": "_manufacturer", "type": "string" } ], "name": "addProduct", "outputs": [], "stateMutability": "nonpayable", "type": "function" },
+    { "inputs": [{ "internalType": "string", "name": "_id", "type": "string" }], "name": "verifyProduct", "outputs": [ { "internalType": "string", "name": "", "type": "string" }, { "internalType": "string", "name": "", "type": "string" }, { "internalType": "uint256", "name": "", "type": "uint256" }, { "internalType": "bool", "name": "", "type": "bool" } ], "stateMutability": "view", "type": "function" }
+];
+
+let contract;
+
+// 🦊 FUNCTION: TRIGGER METAMASK POPUP
+async function connectMetaMask() {
+    const resultBox = document.getElementById("result");
+    const connectBtn = document.getElementById("connectBtn");
+
+    if (window.ethereum) {
+        try {
+            // Trigger the account selection popup
+            const provider = new ethers.BrowserProvider(window.ethereum);
+            await provider.send("eth_requestAccounts", []);
+            const signer = await provider.getSigner();
+            
+            contract = new ethers.Contract(contractAddress, contractABI, signer);
+            
+            resultBox.innerHTML = "Connected to Blockchain ✅";
+            resultBox.style.color = "#22c55e";
+            connectBtn.innerHTML = "Connected ✅";
+            connectBtn.style.background = "#22c55e";
+            connectBtn.disabled = true;
+        } catch (error) {
+            console.error(error);
+            resultBox.innerHTML = "❌ Connection Denied";
+        }
+    } else {
+        alert("MetaMask not found! Please install the extension.");
+    }
+}
+
+// 🔍 FUNCTION: VERIFY ON BLOCKCHAIN
+async function verifyProduct() {
+    const id = document.getElementById("productId").value.trim();
+    const resultBox = document.getElementById("result");
+
+    if (!contract) return alert("Please connect MetaMask first!");
+    if (!id) return alert("Enter a Product ID");
+
+    try {
+        resultBox.innerHTML = "⏳ Verifying...";
+        const data = await contract.verifyProduct(id);
+        const isGenuine = data[3];
+
+        if (isGenuine) {
+            resultBox.innerHTML = `✅ GENUINE <br> Name: ${data[0]} <br> Brand: ${data[1]}`;
+            resultBox.style.background = "rgba(34, 197, 94, 0.2)";
+        } else {
+            resultBox.innerHTML = "❌ COUNTERFEIT DETECTED";
+            resultBox.style.background = "rgba(220, 38, 38, 0.2)";
+        }
+    } catch (err) {
+        resultBox.innerHTML = "❌ Product Not Found";
+    }
+}
+
+// 📷 FUNCTION: QR SCANNER
+let scanner;
+function toggleScanner() {
+    const readerDiv = document.getElementById("reader");
+    if (scanner) {
+        scanner.stop();
+        scanner = null;
+        readerDiv.style.display = "none";
+        document.getElementById("scanBtn").innerText = "📷 Start QR Scan";
+        return;
+    }
+
+    readerDiv.style.display = "block";
+    document.getElementById("scanBtn").innerText = "🛑 Stop Scan";
+    scanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: 250 });
+    scanner.render((text) => {
+        document.getElementById("productId").value = text;
+        verifyProduct();
+        toggleScanner(); // Auto-stop
+    });
+}
+</script>
+</body>
+</html>
